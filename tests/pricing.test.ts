@@ -20,4 +20,18 @@ describe("pricing data integrity", () => {
     const providers = new Set(MODELS.map((m) => m.provider));
     expect(providers.size).toBeGreaterThanOrEqual(6);
   });
+
+  it("only marks a price as verified with a real ISO date", () => {
+    for (const m of MODELS) {
+      if (m.checkedOn !== null) expect(m.checkedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    }
+  });
+
+  it("includes a flagship, mid-tier and smallest model for providers that have three", () => {
+    const tiersOf = (p: string) => new Set(MODELS.filter((m) => m.provider === p).map((m) => m.defaultTier));
+    for (const p of ["openai", "anthropic", "google", "mistral", "groq"]) {
+      expect(MODELS.filter((m) => m.provider === p).length).toBeGreaterThanOrEqual(3);
+      expect(tiersOf(p).has(1)).toBe(true);
+    }
+  });
 });

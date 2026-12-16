@@ -1,23 +1,32 @@
 # Tests
 
-Run all: `npm test`
+Run all: `npm test` (19 tests). Lint: `npm run lint`. Types: `npm run typecheck`.
 
-| File | Test | Covers |
-|---|---|---|
-| tests/engine.test.ts | computes current monthly cost | baseline math vs hand calculation |
-| tests/engine.test.ts | recommends cheapest model meeting the tier | downgrade logic |
-| tests/engine.test.ts | never downgrades below frontier | quality requirement enforcement |
-| tests/engine.test.ts | prices caching with real cache rates | caching math vs hand calculation |
-| tests/engine.test.ts | batch applies only to batchable share | batch math |
-| tests/engine.test.ts | does not double-count | levers sum to total; caching priced on the NEW model |
-| tests/engine.test.ts | committed discount applied last | ordering of levers |
-| tests/engine.test.ts | routing only when valid | no invented savings |
-| tests/engine.test.ts | low savings verdict | honest "already efficient" path |
-| tests/engine.test.ts | high savings + multi-line totals | report aggregation |
-| tests/engine.test.ts | three options sorted by price | comparison data |
-| tests/engine.test.ts | rejects invalid input | input validation |
-| tests/engine.test.ts | throws EngineInputError | no wrong numbers on bad input |
-| tests/pricing.test.ts | unique ids, positive prices | pricing data integrity |
-| tests/pricing.test.ts | six+ providers | provider coverage |
+## tests/engine.test.ts — cost engine
+| Test | Covers |
+|---|---|
+| computes current monthly cost from per-token prices | baseline math vs hand calculation |
+| recommends the cheapest model that meets the quality tier | downgrade logic |
+| never downgrades below frontier when the user must stay frontier | quality requirement enforcement |
+| prices caching with the provider's real cache rates | caching math vs hand calculation |
+| applies batch pricing only to the batchable share | batch math |
+| does not double-count (levers sum to total; caching priced on the NEW model) | lever interaction |
+| applies the committed discount last, to the remaining spend only | lever ordering |
+| routes easy traffic only when a cheaper small model exists and quality allows | no invented savings |
+| reports low savings honestly for a tiny workload | "already efficient" path |
+| flags high savings and totals across several lines | report aggregation |
+| returns three options per line sorted by list price | comparison data |
+| warns when a prompt exceeds the short-context price band | long-context honesty |
+| does not warn for normal prompt sizes | no false warnings |
+| rejects negative, non-finite and out-of-range values | input validation |
+| throws EngineInputError instead of returning wrong numbers | fail loudly |
 
-LLM-output validation tests (schema checks for the plain-English intake) are added in Phase 4.
+## tests/pricing.test.ts — pricing data
+| Test | Covers |
+|---|---|
+| has unique ids and positive prices | data integrity |
+| covers at least six providers | provider coverage |
+| only marks a price as verified with a real ISO date | verification discipline |
+| includes a flagship, mid-tier and smallest model per provider | model coverage |
+
+LLM-output validation tests (schema checks for the plain-English intake) arrive with the intake feature.

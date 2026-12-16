@@ -6,8 +6,8 @@ import { line } from "./helpers";
 
 describe("cost engine", () => {
   it("computes current monthly cost from per-token prices", () => {
-    // (1000*1.25 + 500*10) / 1e6 = 0.00625 per request * 10,000
-    expect(computeLine(line()).currentMonthly).toBeCloseTo(62.5, 6);
+    // (1000*2 + 500*12) / 1e6 = 0.008 per request * 10,000
+    expect(computeLine(line()).currentMonthly).toBeCloseTo(80, 6);
   });
 
   it("recommends the cheapest model that meets the quality tier", () => {
@@ -22,42 +22,44 @@ describe("cost engine", () => {
   });
 
   it("never downgrades below frontier when the user must stay frontier", () => {
-    const r = computeLine(line({ modelId: "claude-opus-4-5", quality: "frontier", task: "code" }));
+    const r = computeLine(line({ modelId: "claude-opus-5-5", quality: "frontier", task: "code" }));
     expect(modelTier(getModel(r.recommendedModelId), "code")).toBe(3);
     expect(r.routeTargetModelId).toBeNull();
     expect(r.levers.routing).toBe(0);
   });
 
   it("prices caching with the provider's real cache rates", () => {
-    // Hand calc: base/req 0.0045; cached/req 0.00288; saving 0.00162 * 10,000 = 16.2
+    // Hand calc: base/req (2000*2+200*12)/1e6 = 0.0064
+    // cached/req = 1600*(0.9*0.2+0.1*2)/1e6 + 400*2/1e6 + 2400/1e6 = 0.003808
+    // saving 0.002592 * 10,000 = 25.92
     const r = computeLine(line({ avgInputTokens: 2000, avgOutputTokens: 200, repeatedPrefixShare: 0.8 }));
-    expect(r.recommendedModelId).toBe("gpt-5");
-    expect(r.levers.caching).toBeCloseTo(16.2, 6);
+    expect(r.recommendedModelId).toBe("gemini-3.1-pro-preview");
+    expect(r.levers.caching).toBeCloseTo(25.92, 6);
   });
 
   it("applies batch pricing only to the batchable share", () => {
-    // 62.5 * 50% of traffic * 50% discount = 15.625
+    // 80 * 50% of traffic * 50% discount = 20
     const r = computeLine(line({ batchableShare: 0.5 }));
-    expect(r.levers.batch).toBeCloseTo(15.625, 6);
+    expect(r.levers.batch).toBeCloseTo(20, 6);
   });
 
   it("does not double-count: levers sum to total savings, and caching is priced on the NEW model", () => {
-    // Opus has cache pricing, but the recommended cheap model (Groq 8B) has none.
+    // Opus has cache pricing, but the recommended cheap model (Groq gpt-oss-20B) has none.
     const r = computeLine(
       line({
-        modelId: "claude-opus-4-5",
+        modelId: "claude-opus-5-5",
         task: "classification",
         quality: "cheapest",
         repeatedPrefixShare: 0.9,
         batchableShare: 0.3,
       }),
     );
-    expect(r.recommendedModelId).not.toBe("claude-opus-4-5");
+    expect(r.recommendedModelId).not.toBe("claude-opus-5-5");
     const l = r.levers;
     expect(l.downgrade + l.caching + l.batch + l.routing + l.committed).toBeCloseTo(r.totalSavings, 9);
     expect(r.currentMonthly - r.totalSavings).toBeCloseTo(r.optimizedMonthly, 9);
     // Caching saving must equal what the recommended model alone can deliver, not Opus's 90% cache discount
-    expect(r.levers.caching).toBeLessThan(r.currentMonthly * 0.05);
+    expect(r.levers.caching).toBeCloseTo(0, 9);
     expect(r.optimizedMonthly).toBeGreaterThanOrEqual(0);
   });
 
@@ -73,7 +75,7 @@ describe("cost engine", () => {
     expect(routed.routeTargetModelId).not.toBeNull();
 
     // Already on the cheapest qualifying model => nothing to route, no invented savings
-    const cheapestAlready = computeLine(line({ modelId: "groq-llama-3.1-8b", task: "classification", quality: "cheapest" }));
+    const cheapestAlready = computeLine(line({ modelId: "groq-gpt-oss-20b", task: "classification", quality: "cheapest" }));
     expect(cheapestAlready.levers.routing).toBe(0);
     expect(cheapestAlready.levers.downgrade).toBe(0);
   });
@@ -99,6 +101,19 @@ describe("cost engine", () => {
     expect(r.topOptions).toHaveLength(3);
     const costs = r.topOptions.map((o) => o.listMonthly);
     expect(costs).toEqual([...costs].sort((a, b) => a - b));
+  });
+});
+
+describe("long-context and data-quality warnings", () => {
+  it("warns when a prompt exceeds the short-context price band instead of silently under-pricing", () => {
+    const r = computeLine(
+      line({ modelId: "claude-haiku-5-5", task: "classification", quality: "cheapest", avgInputTokens: 150_000 }),
+    );
+    expect(r.warnings.some((w) => w.includes("Claude Haiku 5.5"))).toBe(true);
+  });
+
+  it("does not warn for normal prompt sizes", () => {
+    expect(computeLine(line()).warnings).toEqual([]);
   });
 });
 

@@ -152,6 +152,18 @@ export function computeLine(line: WorkloadLine): LineResult {
       "Your current model is below the quality tier required for this task, and no cheaper qualifying model exists.",
     );
   }
+  const overShortContext = (m: ModelPricing) =>
+    m.shortContextMaxTokens !== undefined && line.avgInputTokens > m.shortContextMaxTokens;
+  if (overShortContext(current)) {
+    warnings.push(
+      `${current.name} bills higher rates for prompts over ${current.shortContextMaxTokens!.toLocaleString("en-US")} tokens. This estimate uses the standard rate, so it may understate your current spend.`,
+    );
+  }
+  if (target.id !== current.id && overShortContext(target)) {
+    warnings.push(
+      `${target.name} bills higher rates for prompts over ${target.shortContextMaxTokens!.toLocaleString("en-US")} tokens, so its real cost for this line would be higher than shown.`,
+    );
+  }
   const c0 = currentCost;
   const c1 = listMonthly(target, line);
 

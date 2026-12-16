@@ -40,6 +40,10 @@ export interface ModelPricing {
   defaultTier: Tier;
   taskTierOverrides?: Partial<Record<TaskType, Tier>>;
   pricingUrl: string;
+  /** Prompts longer than this many tokens bill at a higher rate that the engine does NOT model; it warns instead. */
+  shortContextMaxTokens?: number;
+  /** Anything a reviewer should know about this price (promos, conflicting sources, assumptions). */
+  note?: string;
   /** ISO date the price was last checked against the official page. null = NOT yet verified. */
   checkedOn: string | null;
 }
